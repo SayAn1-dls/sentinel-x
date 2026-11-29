@@ -226,3 +226,51 @@ class TestDnsAnomalyDetector:
         assert offenders[0][0] == "10.0.0.1"
         assert offenders[1][0] == "10.0.0.9"
         assert len(offenders) == 2
+
+class TestDnsScoreComponents:
+    """Pin each additive component of dga_score and tunneling_score.
+
+    Crafted qnames isolate one branch at a time (the others deliberately
+    stay under threshold), so a regression in any single component moves
+    the score by an exact amount instead of being masked by the others.
+    """
+
+    def test_dga_digits_component(self):
+        # >25% digits in the registered label adds exactly 0.2
+        d = DnsAnomalyDetector()
+        assert d.dga_score("www.aaabbb1234.com") == 0.2
+
+    def test_dga_length_component(self):
+        # A 16-char vowel-only label trips only the length branch: +0.1
+        d = DnsAnomalyDetector()
+        assert d.dga_score("www.aeiouaeiouaeioua.com") == 0.1
+
+    def test_dga_all_components_stack_to_one(self):
+        # entropy + consonants + digits + length = 0.4+0.3+0.2+0.1 = 1.0
+        d = DnsAnomalyDetector()
+        assert abs(d.dga_score("www.bcdfghjklmnpqrt123456.com") - 1.0) < 1e-9
+
+    def test_tunneling_empty_qname_scores_zero(self):
+        d = DnsAnomalyDetector()
+        assert d.tunneling_score("") == 0.0
+        assert d.tunneling_score(".") == 0.0
+
+    def test_tunneling_qname_length_component(self):
+        # 122-char qname from 36-char labels: no label branch, no entropy
+        # branch (subdomain is low-entropy), only total length: +0.3
+        d = DnsAnomalyDetector()
+        qname = "a" * 36 + "." + "b" * 36 + "." + "c" * 36 + ".example.com"
+        assert len(qname) > 120
+        assert d.tunneling_score(qname) == 0.3
+
+    def test_tunneling_subdomain_entropy_component(self):
+        # 17 distinct chars in the subdomain part: entropy log2(17) > 4.0
+        d = DnsAnomalyDetector()
+        assert d.tunneling_score("abcdefghijklmnopq.example.com") == 0.2
+
+    def test_tunneling_all_components_stack_to_one(self):
+        # long labels (+0.5) + long qname (+0.3) + high-entropy sub (+0.2)
+        d = DnsAnomalyDetector()
+        label = "abcdefghijklmnopqrstuvwxyz0123456789abcdefghijklmn"  # 50 chars
+        qname = label + "." + label + "." + label + ".example.com"
+        assert d.tunneling_score(qname) == 1.0
