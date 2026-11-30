@@ -178,3 +178,39 @@ class TestProfileQueries:
         reports = bb.evaluate_batch([later, earlier])
         assert reports[0].event is earlier
         assert reports[1].event is later
+
+class TestRareAction:
+    """The RARE_ACTION branch (action share < 2% of the user's history)."""
+
+    def test_rare_action_flagged(self):
+        # 60 logins, then one "transfer": share = 1/61 = 1.6% < 2%.
+        bb = _trained(n=60)
+        report = bb.evaluate(_ev("u1", BASE_TS + 10 * HOUR + 60 * DAY, action="transfer"))
+        assert any(d.startswith("RARE_ACTION:transfer") for d in report.deviations)
+        # Single contributing score of 0.4 flows through aggregation.
+        assert report.risk_score == 0.4
+        assert report.severity == "MEDIUM"
+        assert report.flagged is True
+
+    def test_rare_action_boundary_not_flagged(self):
+        # 2 transfers in 40 -> 3/41 = 7.3% after the current event: over 2%.
+        bb = BehavioralBaseline(min_samples=10)
+        events = [_ev("u1", BASE_TS + 10 * HOUR + i * DAY) for i in range(38)]
+        events += [_ev("u1", BASE_TS + 10 * HOUR + (38 + i) * DAY, action="transfer")
+                   for i in range(2)]
+        bb.train(events)
+        report = bb.evaluate(_ev("u1", BASE_TS + 10 * HOUR + 40 * DAY, action="transfer"))
+        assert not any(d.startswith("RARE_ACTION") for d in report.deviations)
+
+
+class TestPeakHoursEdgeCases:
+    def test_peak_hours_unknown_user(self):
+        assert BehavioralBaseline().peak_hours("nope") == []
+
+    def test_peak_hours_profile_without_hour_data(self):
+        # Defensive guard: a data-less profile returns [] instead of
+        # max() raising on an empty mapping.
+        from src.modules.behavioral_baseline import BaselineProfile
+        bb = BehavioralBaseline()
+        bb._profiles["u1"] = BaselineProfile(user_id="u1")
+        assert bb.peak_hours("u1") == []
