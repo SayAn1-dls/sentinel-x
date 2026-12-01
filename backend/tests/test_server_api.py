@@ -80,3 +80,17 @@ class TestUsersAndNetwork:
         body = client.get("/api/network").json()
         assert len(body["nodes"]) == 15
         assert all("risk" in n and "connections" in n for n in body["nodes"])
+
+class TestStatsAndSession:
+    def test_stats_shape(self):
+        body = client.get("/api/stats").json()
+        assert set(body) == {"totalTransactions", "threatsIntercepted",
+                             "activeNodes", "riskScore", "transactionsToday",
+                             "criticalAlerts", "highAlerts", "modelAccuracy"}
+        assert all(isinstance(v, (int, float)) for v in body.values())
+
+    def test_session_reports_authenticated_admin(self):
+        body = client.get("/api/auth/session").json()
+        assert body["authenticated"] is True
+        assert body["user"]["id"] == "USR-001"
+        assert body["user"]["role"] == "ADMIN"
