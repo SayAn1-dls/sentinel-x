@@ -77,3 +77,14 @@ class TestComputeRisk:
             is_new_account=False, velocity=1, cross_border=False,
         )
         assert r.confidence == 1.0
+
+class TestScoreToLabelFallthrough:
+    def test_negative_score_falls_through_to_clear(self):
+        # The THRESHOLDS table bottoms out at CLEAR: 0.0, so the loop's
+        # fallthrough return only fires for scores below zero (or NaN).
+        assert score_to_label(-0.01) == "CLEAR"
+
+    def test_nan_score_falls_through_to_clear(self):
+        # NaN fails every >= comparison; it must not raise, and CLEAR is
+        # the safe label for an unreadable score.
+        assert score_to_label(float("nan")) == "CLEAR"
