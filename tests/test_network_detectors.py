@@ -274,3 +274,33 @@ class TestDnsScoreComponents:
         label = "abcdefghijklmnopqrstuvwxyz0123456789abcdefghijklmn"  # 50 chars
         qname = label + "." + label + "." + label + ".example.com"
         assert d.tunneling_score(qname) == 1.0
+
+class TestDetectorEdgeBranches:
+    def test_single_record_yields_no_intervals(self):
+        # min_connections=1: a lone record has no intervals to score, so
+        # score_channel must bail out as None rather than divide by zero.
+        d = C2BeaconDetector(BeaconConfig(min_connections=1))
+        d.ingest(ConnectionRecord("10.0.0.1", "evil.example.com", 443, 1000.0, 100))
+        assert d.score_channel(("10.0.0.1", "evil.example.com", 443)) is None
+
+    def test_spray_with_too_many_attempts_per_user_not_flagged(self):
+        # 30 distinct users, but user0 tried 3 times (> spray_max=2): the
+        # shape is stuffing, not spray, so the spray check must stay quiet.
+        d = CredentialStuffingDetector(StuffingConfig(stuffing_min_users=1000))
+        for j in range(3):
+            assert d.observe(LoginAttempt("1.2.3.4", "user0", False, "ua-1", 1000.0 + j)) == []
+        for i in range(1, 30):
+            assert d.observe(LoginAttempt("1.2.3.4", f"user{i}", False, "ua-1", 1000.0 + 2 + i)) == []
+
+    def test_spray_repeat_within_cooldown_suppressed(self):
+        # A second spray-shaped burst from the same IP inside the cooldown
+        # window must not re-fire (spray-specific cooldown key).
+        d = CredentialStuffingDetector(StuffingConfig(stuffing_min_users=1000))
+        first = []
+        for i in range(30):
+            first.extend(d.observe(LoginAttempt("1.2.3.4", f"user{i}", False, "ua-1", 1000.0 + i)))
+        assert [a.pattern for a in first] == ["password_spray"]
+        second = []
+        for i in range(30, 60):
+            second.extend(d.observe(LoginAttempt("1.2.3.4", f"user{i}", False, "ua-1", 1000.0 + i)))
+        assert second == []
