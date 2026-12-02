@@ -104,3 +104,15 @@ class TestMetricsRegistry:
         output = reg.exposition()
         assert "http_requests_total" in output
         assert "active_users" in output
+
+class TestCounterLabeledExposition:
+    def test_exposition_format_with_labels(self):
+        # Labeled series render one Prometheus line per label set.
+        c = Counter("requests_total", "Total requests")
+        c.inc(1, labels={"method": "GET"})
+        c.inc(3, labels={"method": "POST"})
+        output = c.exposition()
+        assert "# HELP requests_total Total requests" in output
+        assert "# TYPE requests_total counter" in output
+        assert 'requests_total{method="GET"} 1' in output
+        assert 'requests_total{method="POST"} 3' in output
