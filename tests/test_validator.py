@@ -175,3 +175,14 @@ class TestAlertConfigValidation:
     def test_negative_threshold(self):
         with pytest.raises(ValidationError):
             validate_alert_config({"threshold": -5.0})
+
+class TestSensorPayloadReadingsType:
+    def test_readings_not_a_list(self):
+        payload = {
+            "sensor_id": "550e8400-e29b-41d4-a716-446655440000",
+            "timestamp": "2026-08-28T10:30:00Z",
+            "readings": "not-a-list",
+        }
+        with pytest.raises(ValidationError) as exc_info:
+            validate_sensor_payload(payload)
+        assert exc_info.value.field == "readings"
