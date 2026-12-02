@@ -314,24 +314,39 @@ class ThreatGraph:
     def pivot_nodes(self, top_n: int = 10) -> List[PivotNode]:
         """
         Identify nodes that sit on many attack paths (high betweenness).
-        Uses approximate betweenness via repeated BFS from each source.
+        Uses Brandes' algorithm: BFS from each source counts every shortest
+        path, so symmetric alternatives (e.g. both arms of a diamond) get
+        equal credit instead of the first-discovered path winning by edge
+        insertion order.
         """
-        pass_through: Dict[str, int] = defaultdict(int)
+        pass_through: Dict[str, float] = defaultdict(float)
         node_ids = list(self._nodes.keys())
 
         for src in node_ids:
-            visited: Set[str] = set()
-            queue: deque = deque([(src, [])])
+            stack: List[str] = []
+            pred: Dict[str, List[str]] = {n: [] for n in node_ids}
+            sigma: Dict[str, float] = dict.fromkeys(node_ids, 0.0)
+            sigma[src] = 1.0
+            dist: Dict[str, int] = {src: 0}
+            queue: deque = deque([src])
             while queue:
-                curr, path = queue.popleft()
-                if curr in visited:
-                    continue
-                visited.add(curr)
-                for mid in path[1:]:       # intermediate nodes only
-                    pass_through[mid] += 1
+                curr = queue.popleft()
+                stack.append(curr)
                 for nbr in self.neighbors(curr):
-                    if nbr not in visited:
-                        queue.append((nbr, path + [curr]))
+                    if nbr not in dist:
+                        dist[nbr] = dist[curr] + 1
+                        queue.append(nbr)
+                    if dist[nbr] == dist[curr] + 1:
+                        sigma[nbr] += sigma[curr]
+                        pred[nbr].append(curr)
+            # Accumulate path dependencies back-to-front.
+            delta: Dict[str, float] = dict.fromkeys(node_ids, 0.0)
+            while stack:
+                w = stack.pop()
+                for p in pred[w]:
+                    delta[p] += (sigma[p] / sigma[w]) * (1.0 + delta[w])
+                if w != src and delta[w] > 0:
+                    pass_through[w] += delta[w]
 
         max_bt = max(pass_through.values(), default=1)
         pivots = []
