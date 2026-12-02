@@ -389,3 +389,30 @@ class TestPrivilegeAndExportSignals:
                                                 status_code=401, ts=ts))
         expected = 0.25 * (1.0 - math.exp(-0.2 * 40)) + 0.10 + 0.07
         assert score == pytest.approx(expected, abs=0.002)
+
+class TestThreatGraphRevisitGuards:
+    def test_pivot_nodes_diamond_not_double_counted(self):
+        # Diamond A->B, A->C, B->D, C->D: BFS enqueues D twice; the
+        # visited-guard must skip the second encounter.
+        g = ThreatGraph()
+        for nid in ("A", "B", "C", "D"):
+            g.add_node(nid, NodeKind.DEVICE)
+        g.add_edge("A", "B", EdgeKind.LATERAL_MOVE)
+        g.add_edge("A", "C", EdgeKind.LATERAL_MOVE)
+        g.add_edge("B", "D", EdgeKind.LATERAL_MOVE)
+        g.add_edge("C", "D", EdgeKind.LATERAL_MOVE)
+        pivots = g.pivot_nodes()
+        assert {p.node_id for p in pivots} == {"B", "C"}
+        assert all(p.betweenness == 1.0 for p in pivots)
+
+    def test_suspicious_clusters_diamond_component_once(self):
+        # Diamond connectivity: the component BFS re-encounters D; the
+        # guard keeps every node in the cluster exactly once.
+        g = ThreatGraph()
+        for nid in ("A", "B", "C", "D"):
+            g.add_node(nid, NodeKind.DEVICE, risk_score=0.9)
+        g.add_edge("A", "B", EdgeKind.LATERAL_MOVE)
+        g.add_edge("A", "C", EdgeKind.LATERAL_MOVE)
+        g.add_edge("B", "D", EdgeKind.LATERAL_MOVE)
+        g.add_edge("C", "D", EdgeKind.LATERAL_MOVE)
+        assert g.suspicious_clusters(min_risk=0.5) == [{"A", "B", "C", "D"}]
