@@ -176,3 +176,7 @@ def test_explanation_string_is_non_empty():
     report = scorer.score("evt-exp", [make_signal(anomaly_score=0.6)])
     assert len(report.explanation) > 0
     assert "dominant" in report.explanation.lower()
+
+def test_dominant_signal_empty_list():
+    # Defensive guard: no signals means no dominant detector (not a crash).
+    assert ThreatScorer._dominant_signal([]) is None
