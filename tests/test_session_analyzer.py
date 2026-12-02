@@ -188,3 +188,13 @@ def test_batch_ingest_same_as_sequential():
         a1.ingest(e)
     a2.ingest_batch(events)
     assert len(a1._anomalies) == len(a2._anomalies)
+
+def test_anomalies_for_user_filters_by_user():
+    a = SessionAnalyzer()
+    a.ingest(make_event(session_id="s1", user_id="u1", user_agent="Chrome/120"))
+    a.ingest(make_event(session_id="s1", user_id="u1", user_agent="Firefox/119"))
+    a.ingest(make_event(session_id="s2", user_id="u2"))
+    u1_anomalies = a.anomalies_for_user("u1")
+    assert u1_anomalies
+    assert all(x.user_id == "u1" for x in u1_anomalies)
+    assert a.anomalies_for_user("u2") == []
