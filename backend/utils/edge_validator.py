@@ -1,3 +1,4 @@
+import math
 from typing import Optional
 from datetime import datetime, timedelta
 
@@ -11,7 +12,9 @@ class EdgeValidator:
         errors = []
         warnings = []
 
-        if amount <= 0:
+        if math.isnan(amount):
+            errors.append('INVALID_AMOUNT_NAN')
+        elif amount <= 0:
             errors.append('INVALID_AMOUNT_ZERO_OR_NEGATIVE')
         if amount > self.max_amount:
             errors.append('AMOUNT_EXCEEDS_LIMIT')
