@@ -118,6 +118,17 @@ class TestEdgeValidator:
         r = self.v.validate("a", "b", 100, self.ts)
         assert "HIGH_VELOCITY_EDGE" in r["warnings"]
 
+    def test_nan_amount_rejected(self):
+        r = self.v.validate("a", "b", float("nan"), self.ts)
+        assert r["valid"] is False
+        assert "INVALID_AMOUNT_NAN" in r["errors"]
+        assert "INVALID_AMOUNT_ZERO_OR_NEGATIVE" not in r["errors"]
+
+    def test_infinite_amount_rejected_by_limit(self):
+        r = self.v.validate("a", "b", float("inf"), self.ts)
+        assert r["valid"] is False
+        assert "AMOUNT_EXCEEDS_LIMIT" in r["errors"]
+
     def test_old_transactions_do_not_count_toward_velocity(self):
         old = self.ts - timedelta(hours=2)
         for _ in range(10):
