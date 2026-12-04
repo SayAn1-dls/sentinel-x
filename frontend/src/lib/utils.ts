@@ -26,6 +26,7 @@ export function generateId(): string {
 
 export function maskSensitive(value: string): string {
   if (value.length <= 4) return '****';
+  if (value.length < 9) return value.slice(0, 2) + '*'.repeat(value.length - 4) + value.slice(-2);
   return value.slice(0, 4) + '*'.repeat(value.length - 8) + value.slice(-4);
 }
 
