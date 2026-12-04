@@ -27,6 +27,24 @@ describe('maskSensitive', () => {
   it('masks short strings fully', () => {
     expect(maskSensitive('AB')).toBe('****');
   });
+  it('never throws for 5-8 character values', () => {
+    for (const len of [5, 6, 7, 8]) {
+      const value = 'A'.repeat(len);
+      expect(() => maskSensitive(value)).not.toThrow();
+    }
+  });
+  it('never returns the full input for values longer than 4 chars', () => {
+    for (const len of [5, 6, 7, 8, 9, 16]) {
+      const value = 'SECRET-TOKEN-XYZ!'.slice(0, len);
+      const masked = maskSensitive(value);
+      expect(masked).not.toBe(value);
+      expect(masked).toContain('*');
+    }
+  });
+  it('keeps edge characters visible for 5-8 character values', () => {
+    expect(maskSensitive('12345678')).toBe('12****78');
+    expect(maskSensitive('12345')).toBe('12*45');
+  });
 });
 
 describe('calculateThreatIndex', () => {
