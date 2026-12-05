@@ -3,7 +3,7 @@ import { generateId } from './utils';
 import { MOCK_GATEWAYS } from './mock-data';
 
 export class NetworkSecurityMonitor {
-  private gateways: NetworkGateway[] = MOCK_GATEWAYS;
+  private gateways: NetworkGateway[] = MOCK_GATEWAYS.map(gw => ({ ...gw }));
 
   getAll(): NetworkGateway[] { return this.gateways; }
 
