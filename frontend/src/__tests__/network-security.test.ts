@@ -1,4 +1,5 @@
 import { NetworkSecurityMonitor } from '@/lib/network-security';
+import { MOCK_GATEWAYS } from '@/lib/mock-data';
 
 describe('NetworkSecurityMonitor', () => {
   let monitor: NetworkSecurityMonitor;
@@ -45,5 +46,22 @@ describe('NetworkSecurityMonitor', () => {
 
   it('simulates heartbeat without errors', () => {
     expect(() => monitor.simulateHeartbeat()).not.toThrow();
+  });
+
+  it('does not leak added gateways into other instances or the mock data', () => {
+    const other = new NetworkSecurityMonitor();
+    const before = other.getAll().length;
+    const mockBefore = MOCK_GATEWAYS.length;
+    monitor.addGateway('LEAK-TEST-GW', 'TLS_1_3', 256);
+    expect(other.getAll().length).toBe(before);
+    expect(MOCK_GATEWAYS.length).toBe(mockBefore);
+  });
+
+  it('stays isolated from other instances after a heartbeat', () => {
+    const other = new NetworkSecurityMonitor();
+    monitor.simulateHeartbeat();
+    const before = other.getAll().length;
+    monitor.addGateway('POST-HEARTBEAT-GW', 'TLS_1_3', 256);
+    expect(other.getAll().length).toBe(before);
   });
 });
