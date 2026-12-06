@@ -9,7 +9,14 @@ export class AuditTrace {
     this.sessionId = generateId();
     if (typeof window !== 'undefined') {
       const stored = localStorage.getItem('sx_audit_logs');
-      if (stored) this.logs = JSON.parse(stored);
+      if (stored) {
+        try {
+          const parsed = JSON.parse(stored);
+          if (Array.isArray(parsed)) this.logs = parsed;
+        } catch {
+          // Corrupted or non-array stored state: start fresh rather than crash.
+        }
+      }
     }
   }
 
