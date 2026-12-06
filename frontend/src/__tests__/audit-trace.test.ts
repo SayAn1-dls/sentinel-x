@@ -50,4 +50,26 @@ describe('AuditTrace', () => {
     expect(stats.total).toBeGreaterThan(0);
     expect(stats.bySeverity).toBeDefined();
   });
+
+  describe('corrupted stored state', () => {
+    afterEach(() => {
+      localStorage.removeItem('sx_audit_logs');
+    });
+
+    it('survives invalid JSON in localStorage', () => {
+      localStorage.setItem('sx_audit_logs', 'not-json{{{');
+      let t: AuditTrace | undefined;
+      expect(() => { t = new AuditTrace(); }).not.toThrow();
+      expect(t!.all).toEqual([]);
+      expect(() => t!.record('A', 'B', 'C', 'LOW', 'recovered')).not.toThrow();
+    });
+
+    it('survives non-array JSON in localStorage', () => {
+      localStorage.setItem('sx_audit_logs', '{"unexpected": "shape"}');
+      let t: AuditTrace | undefined;
+      expect(() => { t = new AuditTrace(); }).not.toThrow();
+      expect(t!.all).toEqual([]);
+      expect(() => t!.record('A', 'B', 'C', 'LOW', 'recovered')).not.toThrow();
+    });
+  });
 });
