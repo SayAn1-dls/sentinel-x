@@ -33,7 +33,8 @@ export async function getSessionUser(db: Db, req: NextRequest): Promise<SessionU
   if (!session) return null;
   let expiresAt = session.expires_at;
   if (typeof expiresAt === 'string') expiresAt = new Date(expiresAt);
-  if (!expiresAt || new Date(expiresAt).getTime() < Date.now()) return null;
+  const expiryMs = expiresAt ? new Date(expiresAt).getTime() : NaN;
+  if (!Number.isFinite(expiryMs) || expiryMs < Date.now()) return null;
   const user = await db.collection('users').findOne({ user_id: session.user_id }, { projection: { _id: 0 } });
   return (user as unknown as SessionUser) ?? null;
 }
