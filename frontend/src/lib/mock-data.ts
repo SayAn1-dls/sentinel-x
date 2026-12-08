@@ -13,7 +13,7 @@ export function generateMockTransaction(overrides?: Partial<Transaction>): Trans
     currency: ['USD', 'EUR', 'BTC', 'ETH'][Math.floor(Math.random() * 4)],
     sender: SENDERS[Math.floor(Math.random() * SENDERS.length)],
     receiver: RECEIVERS[Math.floor(Math.random() * RECEIVERS.length)],
-    status: riskScore > 80 ? 'BLOCKED' : riskScore > 60 ? 'FLAGGED' : riskScore > 40 ? 'PENDING' : 'CLEAN',
+    status: riskScore >= 90 ? 'BLOCKED' : riskScore >= 70 ? 'FLAGGED' : riskScore >= 45 ? 'PENDING' : 'CLEAN',
     threatLevel: getRiskLevel(riskScore),
     riskScore,
     flags: riskScore > 70 ? ['VELOCITY_BREACH', 'GEO_ANOMALY'] : riskScore > 50 ? ['PATTERN_MATCH'] : [],
