@@ -2,7 +2,7 @@ import { Db } from 'mongodb';
 import { generateTransaction } from './txgen';
 import { generateId } from '../utils';
 
-let ready = false;
+let ready: Promise<void> | null = null;
 
 async function ensureIndexes(db: Db) {
   await Promise.all([
@@ -15,8 +15,18 @@ async function ensureIndexes(db: Db) {
   ]);
 }
 
-export async function ensureSeeded(db: Db) {
-  if (ready) return;
+export function ensureSeeded(db: Db): Promise<void> {
+  if (!ready) {
+    ready = doSeed(db).catch(err => {
+      // Allow a later call to retry after a transient failure.
+      ready = null;
+      throw err;
+    });
+  }
+  return ready;
+}
+
+async function doSeed(db: Db) {
   await ensureIndexes(db);
 
   const count = await db.collection('transactions').estimatedDocumentCount();
@@ -72,5 +82,4 @@ export async function ensureSeeded(db: Db) {
     });
     await db.collection('audit_logs').insertMany(systemLogs);
   }
-  ready = true;
 }
