@@ -15,7 +15,10 @@ export async function GET(req: NextRequest) {
   await ensureSeeded(db);
 
   const { searchParams } = new URL(req.url);
-  const limit = Math.min(parseInt(searchParams.get('limit') || '50'), 500);
+  // An unparseable or out-of-range limit used to reach the driver as NaN (which
+  // the driver rejects) or as 0 (which Mongo treats as no limit at all).
+  const requestedLimit = parseInt(searchParams.get('limit') ?? '', 10);
+  const limit = Number.isFinite(requestedLimit) ? Math.min(Math.max(requestedLimit, 1), 500) : 50;
   const status = searchParams.get('status');
   const threat = searchParams.get('threat');
   const live = searchParams.get('live') === '1';
@@ -54,8 +57,13 @@ export async function POST(req: NextRequest) {
   if (!user) return NextResponse.json({ error: 'Not authenticated' }, { status: 401 });
 
   const body = await req.json().catch(() => ({}));
+  const hasAmount = body.amount !== undefined && body.amount !== null && body.amount !== '';
+  const amount = hasAmount ? Number(body.amount) : undefined;
+  if (hasAmount && (!Number.isFinite(amount) || (amount as number) <= 0)) {
+    return NextResponse.json({ error: 'amount must be a positive number' }, { status: 400 });
+  }
   const tx = generateTransaction({
-    ...(body.amount ? { amount: Number(body.amount) } : {}),
+    ...(amount !== undefined ? { amount } : {}),
     ...(body.sender ? { sender: String(body.sender).toUpperCase() } : {}),
     ...(body.receiver ? { receiver: String(body.receiver).toUpperCase() } : {}),
     ...(body.currency ? { currency: String(body.currency).toUpperCase() } : {}),
