@@ -5,6 +5,7 @@ import { ensureSeeded } from '@/lib/server/seed';
 import { recordAudit } from '@/lib/server/audit';
 import { aiScanner } from '@/lib/ai-scanner';
 import { Transaction } from '@/lib/types';
+import { escapeRegex } from '@/lib/server/query';
 
 export const dynamic = 'force-dynamic';
 
@@ -18,8 +19,9 @@ export async function POST(req: NextRequest) {
   const target = body.target ? String(body.target).toUpperCase() : null;
   if (!target) return NextResponse.json({ error: 'Target entity required' }, { status: 400 });
 
+  const pattern = escapeRegex(target);
   const matched = await db.collection('transactions')
-    .find({ $or: [{ sender: { $regex: target, $options: 'i' } }, { receiver: { $regex: target, $options: 'i' } }] }, { projection: { _id: 0 } })
+    .find({ $or: [{ sender: { $regex: pattern, $options: 'i' } }, { receiver: { $regex: pattern, $options: 'i' } }] }, { projection: { _id: 0 } })
     .sort({ timestamp: -1 }).limit(500).toArray();
 
   const scope = matched.length > 0
