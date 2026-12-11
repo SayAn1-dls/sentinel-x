@@ -3,6 +3,7 @@ import { getDb } from '@/lib/server/mongo';
 import { getSessionUser, getClientIp } from '@/lib/server/auth';
 import { ensureSeeded } from '@/lib/server/seed';
 import { recordAudit } from '@/lib/server/audit';
+import { escapeRegex } from '@/lib/server/query';
 
 export const dynamic = 'force-dynamic';
 
@@ -21,7 +22,7 @@ export async function GET(req: NextRequest) {
 
   const query: Record<string, unknown> = { timestamp: { $gte: from, $lte: to } };
   if (severity) query.severity = severity.toUpperCase();
-  if (actor) query.actor = { $regex: actor, $options: 'i' };
+  if (actor) query.actor = { $regex: escapeRegex(actor), $options: 'i' };
 
   const [data, total] = await Promise.all([
     db.collection('audit_logs').find(query, { projection: { _id: 0 } }).sort({ timestamp: -1 }).limit(limit).toArray(),
