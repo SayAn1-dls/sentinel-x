@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getDb } from '@/lib/server/mongo';
 import { getSessionUser, getClientIp } from '@/lib/server/auth';
 import { recordAudit } from '@/lib/server/audit';
+import { escapeRegex } from '@/lib/server/query';
 
 export const dynamic = 'force-dynamic';
 
@@ -30,8 +31,8 @@ export async function GET(req: NextRequest) {
   const query: Record<string, unknown> = {};
   if (search) {
     query.$or = [
-      { name: { $regex: search, $options: 'i' } },
-      { email: { $regex: search, $options: 'i' } },
+      { name: { $regex: escapeRegex(search), $options: 'i' } },
+      { email: { $regex: escapeRegex(search), $options: 'i' } },
     ];
   }
   if (role && role !== 'all') query.role = role.toUpperCase();
