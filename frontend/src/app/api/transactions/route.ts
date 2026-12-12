@@ -5,6 +5,7 @@ import { ensureSeeded } from '@/lib/server/seed';
 import { generateTransaction } from '@/lib/server/txgen';
 import { recordAudit } from '@/lib/server/audit';
 import { generateId } from '@/lib/utils';
+import { parseBoundedLimit } from '@/lib/server/query';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,10 +16,7 @@ export async function GET(req: NextRequest) {
   await ensureSeeded(db);
 
   const { searchParams } = new URL(req.url);
-  // An unparseable or out-of-range limit used to reach the driver as NaN (which
-  // the driver rejects) or as 0 (which Mongo treats as no limit at all).
-  const requestedLimit = parseInt(searchParams.get('limit') ?? '', 10);
-  const limit = Number.isFinite(requestedLimit) ? Math.min(Math.max(requestedLimit, 1), 500) : 50;
+  const limit = parseBoundedLimit(searchParams.get('limit'), 50, 500);
   const status = searchParams.get('status');
   const threat = searchParams.get('threat');
   const live = searchParams.get('live') === '1';
