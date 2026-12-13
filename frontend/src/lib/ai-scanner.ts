@@ -50,18 +50,21 @@ export class AIScanner {
   }
 
   private detectRoundTripping(transactions: Transaction[]): PatternMatch[] {
-    const senders = new Set(transactions.map(t => t.sender));
-    const receivers = new Set(transactions.map(t => t.receiver));
-    const overlap = [...senders].filter(s => receivers.has(s));
-    if (overlap.length > 0) {
-      return [{
-        type: 'ROUND_TRIPPING',
-        confidence: 78,
-        transactions: transactions.filter(t => overlap.includes(t.sender)).map(t => t.id),
-        severity: 'HIGH',
-      }];
-    }
-    return [];
+    // Round-tripping means funds return to their origin, so a transfer only
+    // counts when the reverse transfer also exists. An entity that both sends
+    // and receives is ordinary business, not a cycle, and a self-transfer is a
+    // different anomaly entirely.
+    const transfers = new Set(transactions.map(t => `${t.sender}->${t.receiver}`));
+    const cycling = transactions.filter(
+      t => t.sender !== t.receiver && transfers.has(`${t.receiver}->${t.sender}`)
+    );
+    if (cycling.length === 0) return [];
+    return [{
+      type: 'ROUND_TRIPPING',
+      confidence: 78,
+      transactions: cycling.map(t => t.id),
+      severity: 'HIGH',
+    }];
   }
 
   private buildFindings(patterns: PatternMatch[]): ScanFinding[] {
