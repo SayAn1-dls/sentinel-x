@@ -38,3 +38,51 @@ describe('AIScanner', () => {
     expect(['CLEAR', 'LOW']).toContain(result.threatLevel);
   }, 10000);
 });
+
+describe('AIScanner round-tripping detection', () => {
+  let scanner: AIScanner;
+
+  beforeEach(() => {
+    scanner = new AIScanner();
+  });
+
+  const tx = (sender: string, receiver: string) =>
+    generateMockTransaction({ sender, receiver, amount: 500 });
+
+  it('does not flag one-way flows between entities that also appear on the other side', async () => {
+    // ENTITY-A both sends and receives, but no funds ever travel back to their origin.
+    const transactions = [tx('ENTITY-A', 'ENTITY-B'), tx('ENTITY-C', 'ENTITY-A')];
+    const result = await scanner.scan('ENTITY-A', transactions);
+    expect(result.findings.map(f => f.type)).not.toContain('ROUND_TRIPPING');
+  }, 10000);
+
+  it('flags a genuine reciprocal transfer pair', async () => {
+    const out = tx('ENTITY-A', 'ENTITY-B');
+    const back = tx('ENTITY-B', 'ENTITY-A');
+    const result = await scanner.scan('ENTITY-A', [out, back]);
+    const finding = result.findings.find(f => f.type === 'ROUND_TRIPPING');
+    expect(finding).toBeDefined();
+    expect(finding!.severity).toBe('HIGH');
+    expect(finding!.evidence.sort()).toEqual([out.id, back.id].sort());
+  }, 10000);
+
+  it('reports only the transactions that actually form the cycle', async () => {
+    const out = tx('ENTITY-A', 'ENTITY-B');
+    const back = tx('ENTITY-B', 'ENTITY-A');
+    const oneWay = tx('ENTITY-A', 'ENTITY-C');
+    const result = await scanner.scan('ENTITY-A', [out, back, oneWay]);
+    const finding = result.findings.find(f => f.type === 'ROUND_TRIPPING');
+    expect(finding!.evidence.sort()).toEqual([out.id, back.id].sort());
+    expect(finding!.evidence).not.toContain(oneWay.id);
+  }, 10000);
+
+  it('does not treat a self-transfer as round-tripping', async () => {
+    const result = await scanner.scan('ENTITY-X', [tx('ENTITY-X', 'ENTITY-X')]);
+    expect(result.findings.map(f => f.type)).not.toContain('ROUND_TRIPPING');
+  }, 10000);
+
+  it('reports no round-tripping for clean one-directional data', async () => {
+    const result = await scanner.scan('ENTITY-A', [tx('ENTITY-A', 'ENTITY-B'), tx('ENTITY-A', 'ENTITY-C')]);
+    expect(result.findings.map(f => f.type)).not.toContain('ROUND_TRIPPING');
+  }, 10000);
+});
