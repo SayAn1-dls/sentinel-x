@@ -86,3 +86,51 @@ describe('AIScanner round-tripping detection', () => {
     expect(result.findings.map(f => f.type)).not.toContain('ROUND_TRIPPING');
   }, 10000);
 });
+
+describe('AIScanner smurfing detection', () => {
+  let scanner: AIScanner;
+
+  beforeEach(() => {
+    scanner = new AIScanner();
+  });
+
+  // Sub-threshold amounts inside the structuring band; receivers are distinct so
+  // the round-tripping detector never interferes with these assertions.
+  const tx = (sender: string, receiver: string, amount = 9000) =>
+    generateMockTransaction({ sender, receiver, amount });
+
+  it('does not flag separate actors each making one sub-threshold transfer', async () => {
+    const result = await scanner.scan('FLEET', [tx('ENTITY-A', 'ENTITY-B'), tx('ENTITY-C', 'ENTITY-D'), tx('ENTITY-E', 'ENTITY-F')]);
+    expect(result.findings.map(f => f.type)).not.toContain('SMURFING');
+  });
+
+  it('flags a single actor splitting its own transfers', async () => {
+    const result = await scanner.scan('ENTITY-A', [tx('ENTITY-A', 'ENTITY-B'), tx('ENTITY-A', 'ENTITY-C'), tx('ENTITY-A', 'ENTITY-D')]);
+    const finding = result.findings.find(f => f.type === 'SMURFING');
+    expect(finding).toBeDefined();
+    expect(finding!.evidence).toHaveLength(3);
+  });
+
+  it('reports only the actor that reached the threshold', async () => {
+    const smurf = [tx('ENTITY-A', 'ENTITY-B'), tx('ENTITY-A', 'ENTITY-C'), tx('ENTITY-A', 'ENTITY-D')];
+    const bystander = [tx('ENTITY-E', 'ENTITY-F'), tx('ENTITY-E', 'ENTITY-G')];
+    const result = await scanner.scan('FLEET', [...smurf, ...bystander]);
+    const findings = result.findings.filter(f => f.type === 'SMURFING');
+    expect(findings).toHaveLength(1);
+    expect(findings[0].evidence.sort()).toEqual(smurf.map(t => t.id).sort());
+  });
+
+  it('does not flag two sub-threshold transfers from the same actor', async () => {
+    const result = await scanner.scan('ENTITY-A', [tx('ENTITY-A', 'ENTITY-B'), tx('ENTITY-A', 'ENTITY-C')]);
+    expect(result.findings.map(f => f.type)).not.toContain('SMURFING');
+  });
+
+  it('ignores amounts outside the structuring band', async () => {
+    const result = await scanner.scan('ENTITY-A', [
+      tx('ENTITY-A', 'ENTITY-B', 12000),
+      tx('ENTITY-A', 'ENTITY-C', 12000),
+      tx('ENTITY-A', 'ENTITY-D', 12000),
+    ]);
+    expect(result.findings.map(f => f.type)).not.toContain('SMURFING');
+  });
+});
