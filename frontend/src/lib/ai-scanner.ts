@@ -37,16 +37,29 @@ export class AIScanner {
   }
 
   private detectSmurfing(transactions: Transaction[]): PatternMatch[] {
-    const subThreshold = transactions.filter(t => t.amount < 10000 && t.amount > 8000);
-    if (subThreshold.length >= 3) {
-      return [{
-        type: 'SMURFING',
-        confidence: Math.min(60 + subThreshold.length * 5, 95),
-        transactions: subThreshold.map(t => t.id),
-        severity: subThreshold.length > 5 ? 'HIGH' : 'MEDIUM',
-      }];
+    // Structuring is one actor splitting its own transfers to stay under the
+    // reporting threshold, so the band only counts per sender. Counting across
+    // the whole scope reports unrelated small transfers as a single pattern.
+    const bySender = new Map<string, Transaction[]>();
+    for (const t of transactions) {
+      if (t.amount < 10000 && t.amount > 8000) {
+        const group = bySender.get(t.sender);
+        if (group) group.push(t);
+        else bySender.set(t.sender, [t]);
+      }
     }
-    return [];
+
+    const patterns: PatternMatch[] = [];
+    for (const group of bySender.values()) {
+      if (group.length < 3) continue;
+      patterns.push({
+        type: 'SMURFING',
+        confidence: Math.min(60 + group.length * 5, 95),
+        transactions: group.map(t => t.id),
+        severity: group.length > 5 ? 'HIGH' : 'MEDIUM',
+      });
+    }
+    return patterns;
   }
 
   private detectRoundTripping(transactions: Transaction[]): PatternMatch[] {
