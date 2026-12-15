@@ -35,7 +35,10 @@ export class NetworkSecurityMonitor {
   simulateHeartbeat(): void {
     this.gateways = this.gateways.map(gw => ({
       ...gw,
-      latency: gw.latency + Math.floor((Math.random() - 0.5) * 10),
+      // Clamp to the same 5-250ms window the gateway API applies. Without it the
+      // jitter is an unbounded random walk, so repeated heartbeats can drive a
+      // latency negative (or absurdly high) and the UI renders a nonsense value.
+      latency: Math.max(5, Math.min(250, gw.latency + Math.floor((Math.random() - 0.5) * 10))),
       lastChecked: Date.now(),
     }));
   }
