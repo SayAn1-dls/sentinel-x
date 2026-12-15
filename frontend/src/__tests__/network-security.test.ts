@@ -65,3 +65,50 @@ describe('NetworkSecurityMonitor', () => {
     expect(other.getAll().length).toBe(before);
   });
 });
+
+describe('NetworkSecurityMonitor heartbeat latency', () => {
+  function monitorWithLatency(latency: number) {
+    const monitor = new NetworkSecurityMonitor();
+    const gw = monitor.addGateway('HEARTBEAT-GW', 'TLS_1_3', 256);
+    gw.latency = latency;
+    return { monitor, id: gw.id };
+  }
+
+  function latencyOf(monitor: NetworkSecurityMonitor, id: string) {
+    return monitor.getAll().find(g => g.id === id)!.latency;
+  }
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('never walks latency below the floor over repeated heartbeats', () => {
+    const { monitor, id } = monitorWithLatency(7);
+    jest.spyOn(Math, 'random').mockReturnValue(0); // strongest downward jitter
+    for (let i = 0; i < 10; i++) monitor.simulateHeartbeat();
+    expect(latencyOf(monitor, id)).toBeGreaterThanOrEqual(5);
+  });
+
+  it('never walks latency above the ceiling over repeated heartbeats', () => {
+    const { monitor, id } = monitorWithLatency(248);
+    jest.spyOn(Math, 'random').mockReturnValue(0.999); // strongest upward jitter
+    for (let i = 0; i < 10; i++) monitor.simulateHeartbeat();
+    expect(latencyOf(monitor, id)).toBeLessThanOrEqual(250);
+  });
+
+  it('keeps latency unchanged when the jitter is neutral', () => {
+    const { monitor, id } = monitorWithLatency(42);
+    jest.spyOn(Math, 'random').mockReturnValue(0.5);
+    monitor.simulateHeartbeat();
+    expect(latencyOf(monitor, id)).toBe(42);
+  });
+
+  it('stamps lastChecked on every heartbeat', () => {
+    const { monitor, id } = monitorWithLatency(42);
+    jest.spyOn(Math, 'random').mockReturnValue(0.5);
+    const before = Date.now();
+    monitor.simulateHeartbeat();
+    const after = monitor.getAll().find(g => g.id === id)!;
+    expect(after.lastChecked).toBeGreaterThanOrEqual(before);
+  });
+});
