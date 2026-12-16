@@ -71,6 +71,7 @@ export default function ThreatLandscapeMap() {
   const [latestAttack, setLatestAttack] = useState<AttackSource | null>(null);
   const tickRef = useRef(0);
   const blockedRef = useRef(12847);
+  const spawnTimeoutsRef = useRef<ReturnType<typeof setTimeout>[]>([]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -320,7 +321,8 @@ export default function ThreatLandscapeMap() {
     const spawnInterval = setInterval(() => {
       const count = Math.random() > 0.6 ? 2 : 1;
       for (let i = 0; i < count; i++) {
-        setTimeout(() => spawnArc(), i * 300);
+        // Tracked so a delayed spawn cannot fire after the component unmounts.
+        spawnTimeoutsRef.current.push(setTimeout(() => spawnArc(), i * 300));
       }
       setActiveAttacks(arcsRef.current.filter(a => a.progress < 1).length);
     }, 2500 + Math.random() * 2000);
@@ -328,6 +330,8 @@ export default function ThreatLandscapeMap() {
     return () => {
       cancelAnimationFrame(animRef.current);
       clearInterval(spawnInterval);
+      spawnTimeoutsRef.current.forEach(clearTimeout);
+      spawnTimeoutsRef.current = [];
       resizeObserver.disconnect();
     };
   }, []);
