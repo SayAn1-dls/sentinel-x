@@ -86,4 +86,31 @@ describe('ThreatLandscapeMap', () => {
     act(() => { jest.advanceTimersByTime(5000); });
     expect(screen.getByText('THREAT LANDSCAPE MAP')).toBeInTheDocument();
   });
+
+  it('does no attack-spawn work after it unmounts', () => {
+    // 0.9 pins the spawn interval to 4300ms and asks for two spawns, at +0ms and
+    // +300ms, so unmounting at 4400ms leaves the second one scheduled.
+    jest.spyOn(Math, 'random').mockReturnValue(0.9);
+    const { unmount } = render(<ThreatLandscapeMap />);
+    act(() => { jest.advanceTimersByTime(4400); });
+    const randomSpy = Math.random as unknown as jest.Mock;
+    randomSpy.mockClear();
+    unmount();
+    act(() => { jest.advanceTimersByTime(5000); });
+    // spawnArc picks a source with Math.random, so any call means a delayed
+    // spawn ran against an unmounted component.
+    expect(randomSpy).not.toHaveBeenCalled();
+    jest.restoreAllMocks();
+  });
+
+  it('stops its spawn interval on unmount', () => {
+    jest.spyOn(Math, 'random');
+    const { unmount } = render(<ThreatLandscapeMap />);
+    unmount();
+    const randomSpy = Math.random as unknown as jest.Mock;
+    randomSpy.mockClear();
+    act(() => { jest.advanceTimersByTime(10000); });
+    expect(randomSpy).not.toHaveBeenCalled();
+    jest.restoreAllMocks();
+  });
 });
