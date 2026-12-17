@@ -52,11 +52,15 @@ export async function createSession(db: Db, userId: string, token?: string) {
 }
 
 export function getRpInfo(req: NextRequest) {
-  const hostHdr = req.headers.get('x-forwarded-host') ?? req.headers.get('host') ?? 'localhost:3000';
-  const hostname = hostHdr.split(':')[0];
+  // A chained proxy can send several hosts ("app.example.com, edge.internal:8080").
+  // The browser used the first one, and WebAuthn needs a bare hostname as rpID
+  // and a single origin, so take that entry rather than the whole header.
+  const raw = req.headers.get('x-forwarded-host') ?? req.headers.get('host') ?? 'localhost:3000';
+  const host = raw.split(',')[0].trim();
+  const hostname = host.split(':')[0];
   const isLocal = hostname === 'localhost' || hostname === '127.0.0.1';
   const proto = isLocal ? 'http' : 'https';
-  return { rpID: hostname, origin: `${proto}://${hostHdr}`, rpName: 'SENTINEL-X' };
+  return { rpID: hostname, origin: `${proto}://${host}`, rpName: 'SENTINEL-X' };
 }
 
 export function getClientIp(req: NextRequest): string {
