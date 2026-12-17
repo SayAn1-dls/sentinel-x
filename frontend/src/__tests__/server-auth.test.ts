@@ -1,4 +1,4 @@
-import { getSessionUser } from '@/lib/server/auth';
+import { getSessionUser, getRpInfo } from '@/lib/server/auth';
 
 const USER = {
   user_id: 'u-1',
@@ -77,5 +77,43 @@ describe('getSessionUser', () => {
     const session = { session_token: 'tok', user_id: 'u-1' };
     const db = makeDb(session, USER);
     expect(await getSessionUser(db, makeReq('tok'))).toBeNull();
+  });
+});
+
+describe('getRpInfo', () => {
+  function reqWith(headers: Record<string, string | null>) {
+    return {
+      headers: { get: (name: string) => headers[name] ?? null },
+    } as any;
+  }
+
+  it('uses only the first host when a proxy chains x-forwarded-host', () => {
+    const info = getRpInfo(reqWith({ 'x-forwarded-host': 'sentinel-x.vercel.app, internal-proxy:8080' }));
+    expect(info.rpID).toBe('sentinel-x.vercel.app');
+    expect(info.origin).toBe('https://sentinel-x.vercel.app');
+  });
+
+  it('strips the port from a plain forwarded host', () => {
+    const info = getRpInfo(reqWith({ 'x-forwarded-host': 'sentinel-x.vercel.app:443' }));
+    expect(info.rpID).toBe('sentinel-x.vercel.app');
+    expect(info.origin).toBe('https://sentinel-x.vercel.app:443');
+  });
+
+  it('falls back to the host header when there is no forwarded host', () => {
+    const info = getRpInfo(reqWith({ host: 'sentinel-x.example.com' }));
+    expect(info.rpID).toBe('sentinel-x.example.com');
+    expect(info.origin).toBe('https://sentinel-x.example.com');
+  });
+
+  it('keeps plain http for local development', () => {
+    const info = getRpInfo(reqWith({ host: 'localhost:3000' }));
+    expect(info.rpID).toBe('localhost');
+    expect(info.origin).toBe('http://localhost:3000');
+  });
+
+  it('defaults to localhost when no host header is present', () => {
+    const info = getRpInfo(reqWith({}));
+    expect(info.rpID).toBe('localhost');
+    expect(info.origin).toBe('http://localhost:3000');
   });
 });
