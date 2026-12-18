@@ -1,4 +1,4 @@
-import { ThreatLevel, Transaction, AuditLog } from './types';
+import { ThreatLevel, Transaction, TransactionStatus, AuditLog } from './types';
 import { RISK_THRESHOLDS, THREAT_COLORS } from './constants';
 
 export function getRiskLevel(score: number): ThreatLevel {
@@ -7,6 +7,17 @@ export function getRiskLevel(score: number): ThreatLevel {
   if (score >= RISK_THRESHOLDS.MEDIUM) return 'MEDIUM';
   if (score >= RISK_THRESHOLDS.LOW) return 'LOW';
   return 'CLEAR';
+}
+
+/**
+ * The transaction status that belongs to a risk score. Kept next to
+ * getRiskLevel so a score maps to one status and one threat level everywhere.
+ */
+export function getTransactionStatus(riskScore: number): TransactionStatus {
+  if (riskScore >= RISK_THRESHOLDS.CRITICAL) return 'BLOCKED';
+  if (riskScore >= RISK_THRESHOLDS.HIGH) return 'FLAGGED';
+  if (riskScore >= RISK_THRESHOLDS.MEDIUM) return 'PENDING';
+  return 'CLEAN';
 }
 
 export function formatCurrency(amount: number, currency = 'USD'): string {
