@@ -1,5 +1,5 @@
-import { Transaction, TransactionStatus } from '../types';
-import { generateId, getRiskLevel } from '../utils';
+import { Transaction } from '../types';
+import { generateId, getRiskLevel, getTransactionStatus } from '../utils';
 
 const SENDERS = ['ALPHA-CORP', 'NEXUS-LLC', 'DARK-POOL-7', 'GHOST-WALLET', 'SIGMA-FUND', 'OMEGA-TRUST', 'HELIX-CAPITAL', 'VANTA-HOLDINGS'];
 const RECEIVERS = ['CAYMAN-VAULT', 'SWISS-RESERVE', 'PANTERA-PRIME', 'LEDGER-X', 'COLD-STORAGE-9', 'MERIDIAN-BANK', 'ATLAS-CLEARING'];
@@ -37,17 +37,15 @@ export function generateTransaction(overrides?: Partial<Transaction>): Transacti
   if (Math.random() < 0.05) { flags.push('PATTERN_MATCH'); score += 18; }
 
   const riskScore = Math.min(100, score);
-  const status: TransactionStatus =
-    riskScore >= 90 ? 'BLOCKED' : riskScore >= 70 ? 'FLAGGED' : riskScore >= 45 ? 'PENDING' : 'CLEAN';
 
-  return {
+  const tx: Transaction = {
     id: generateId(),
     timestamp: Date.now(),
     amount,
     currency: pick(CURRENCIES),
     sender,
     receiver,
-    status,
+    status: getTransactionStatus(riskScore),
     threatLevel: getRiskLevel(riskScore),
     riskScore,
     flags,
@@ -58,4 +56,13 @@ export function generateTransaction(overrides?: Partial<Transaction>): Transacti
     },
     ...overrides,
   };
+
+  // An overridden score must carry its own derived fields, or the record
+  // contradicts itself (status CLEAN next to riskScore 95). An explicit
+  // status or threatLevel override still wins.
+  if (overrides?.riskScore !== undefined) {
+    if (overrides.status === undefined) tx.status = getTransactionStatus(overrides.riskScore);
+    if (overrides.threatLevel === undefined) tx.threatLevel = getRiskLevel(overrides.riskScore);
+  }
+  return tx;
 }
