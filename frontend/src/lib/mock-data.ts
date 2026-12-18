@@ -1,25 +1,33 @@
 import { Transaction, AuditLog, ThreatAlert, NetworkGateway, ForensicScan } from './types';
-import { generateId, getRiskLevel } from './utils';
+import { generateId, getRiskLevel, getTransactionStatus } from './utils';
 
 const SENDERS = ['ALPHA-CORP', 'NEXUS-LLC', 'DARK-POOL-7', 'GHOST-WALLET', 'SIGMA-FUND', 'OMEGA-TRUST'];
 const RECEIVERS = ['CAYMAN-VAULT', 'SWISS-RESERVE', 'PANTERA-PRIME', 'LEDGER-X', 'COLD-STORAGE-9'];
 
 export function generateMockTransaction(overrides?: Partial<Transaction>): Transaction {
   const riskScore = Math.floor(Math.random() * 100);
-  return {
+  const tx: Transaction = {
     id: generateId(),
     timestamp: Date.now() - Math.floor(Math.random() * 86400000),
     amount: Math.floor(Math.random() * 9000000) + 1000,
     currency: ['USD', 'EUR', 'BTC', 'ETH'][Math.floor(Math.random() * 4)],
     sender: SENDERS[Math.floor(Math.random() * SENDERS.length)],
     receiver: RECEIVERS[Math.floor(Math.random() * RECEIVERS.length)],
-    status: riskScore >= 90 ? 'BLOCKED' : riskScore >= 70 ? 'FLAGGED' : riskScore >= 45 ? 'PENDING' : 'CLEAN',
+    status: getTransactionStatus(riskScore),
     threatLevel: getRiskLevel(riskScore),
     riskScore,
     flags: riskScore > 70 ? ['VELOCITY_BREACH', 'GEO_ANOMALY'] : riskScore > 50 ? ['PATTERN_MATCH'] : [],
     metadata: { region: 'OFFSHORE', channel: 'WIRE', encrypted: true },
     ...overrides,
   };
+
+  // An overridden score must carry its own derived fields; an explicit status
+  // or threatLevel override still wins.
+  if (overrides?.riskScore !== undefined) {
+    if (overrides.status === undefined) tx.status = getTransactionStatus(overrides.riskScore);
+    if (overrides.threatLevel === undefined) tx.threatLevel = getRiskLevel(overrides.riskScore);
+  }
+  return tx;
 }
 
 export const MOCK_TRANSACTIONS: Transaction[] = Array.from({ length: 50 }, () => generateMockTransaction());
