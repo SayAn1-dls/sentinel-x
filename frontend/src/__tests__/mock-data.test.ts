@@ -34,3 +34,26 @@ describe('generateMockTransaction', () => {
     expect(tx.sender).toBe('OVERRIDE-CORP');
   });
 });
+
+describe('generateMockTransaction overrides', () => {
+  it('re-derives status and threatLevel when the caller overrides the risk score', () => {
+    for (let i = 0; i < 20; i++) {
+      const tx = generateMockTransaction({ riskScore: 95 });
+      expect(tx.riskScore).toBe(95);
+      expect(tx.status).toBe('BLOCKED');
+      expect(tx.threatLevel).toBe('CRITICAL');
+    }
+  });
+
+  it('re-derives a low overridden score as clean', () => {
+    const tx = generateMockTransaction({ riskScore: 5 });
+    expect(tx.status).toBe('CLEAN');
+    expect(tx.threatLevel).toBe('CLEAR');
+  });
+
+  it('keeps explicit status and threatLevel overrides', () => {
+    const tx = generateMockTransaction({ riskScore: 95, status: 'CLEAN', threatLevel: 'LOW' });
+    expect(tx.status).toBe('CLEAN');
+    expect(tx.threatLevel).toBe('LOW');
+  });
+});
