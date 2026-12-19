@@ -18,6 +18,18 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+MAX_PAGE_SIZE = 100
+
+
+def page_bounds(limit: int, offset: int) -> tuple[int, int]:
+    """Clamp a requested page into a range a slice handles safely.
+
+    A negative offset slices from the end of the list and a negative limit drops
+    trailing rows, so both are clamped instead of being passed to the slice.
+    """
+    return max(0, min(limit, MAX_PAGE_SIZE)), max(0, offset)
+
+
 MOCK_TRANSACTIONS = [
     {"id": "TX-4F2A1B", "amount": 142500.00, "from_entity": "ENT-0091", "to_entity": "ENT-0447", "risk": "CRITICAL", "timestamp": "2026-09-15T09:12:43Z"},
     {"id": "TX-9C3D2E", "amount": 8750.50,   "from_entity": "ENT-0234", "to_entity": "ENT-0118", "risk": "LOW",      "timestamp": "2026-09-15T09:11:22Z"},
@@ -97,18 +109,28 @@ async def stats():
 
 @app.get("/api/transactions")
 async def transactions(limit: int = 10, offset: int = 0):
+    limit, offset = page_bounds(limit, offset)
     return {"total": 4291847, "limit": limit, "offset": offset, "data": MOCK_TRANSACTIONS[offset:offset + limit]}
 
 
 @app.get("/api/alerts")
 async def alerts(status: str = "all"):
-    data = MOCK_ALERTS if status == "all" else [a for a in MOCK_ALERTS if a["status"].upper() == status.upper()]
+    # "all" is the sentinel for no filter, so it must not be case sensitive -
+    # "ALL" used to fall through to the equality filter and match nothing.
+    if status.lower() == "all":
+        data = MOCK_ALERTS
+    else:
+        data = [a for a in MOCK_ALERTS if a["status"].upper() == status.upper()]
     return {"total": len(data), "data": data}
 
 
 @app.get("/api/audit")
 async def audit(limit: int = 20, offset: int = 0, severity: str = "all"):
-    data = MOCK_AUDIT if severity == "all" else [a for a in MOCK_AUDIT if a["severity"].upper() == severity.upper()]
+    if severity.lower() == "all":
+        data = MOCK_AUDIT
+    else:
+        data = [a for a in MOCK_AUDIT if a["severity"].upper() == severity.upper()]
+    limit, offset = page_bounds(limit, offset)
     return {"total": len(data), "limit": limit, "offset": offset, "data": data[offset:offset + limit]}
 
 
