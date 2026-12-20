@@ -13,6 +13,19 @@ function isAdmin(user: { role: string; email: string }) {
 }
 
 /**
+ * Audit actions that count as a blocked threat. The block route
+ * (app/api/transactions/[id]/block) and the seed both record BLOCK_TRANSACTION,
+ * so that is the name the stat has to match; the other names stay in the list so
+ * rows written under an earlier spelling still count.
+ */
+export const BLOCKED_THREAT_ACTIONS = [
+  'BLOCK_TRANSACTION',
+  'THREAT_BLOCKED',
+  'TRANSACTION_BLOCKED',
+  'LOGIN_BLOCKED',
+];
+
+/**
  * GET /api/admin/users
  * List all users with search, role, and status filters.
  * Returns { users, stats }.
@@ -58,7 +71,7 @@ export async function GET(req: NextRequest) {
   const totalUsers = await db.collection('users').countDocuments();
   const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
   const activeToday = await db.collection('users').countDocuments({ last_login: { $gte: oneDayAgo } });
-  const threatsBlocked = await db.collection('audit_logs').countDocuments({ action: { $in: ['THREAT_BLOCKED', 'TRANSACTION_BLOCKED', 'LOGIN_BLOCKED'] } });
+  const threatsBlocked = await db.collection('audit_logs').countDocuments({ action: { $in: BLOCKED_THREAT_ACTIONS } });
 
   return NextResponse.json({
     users,
