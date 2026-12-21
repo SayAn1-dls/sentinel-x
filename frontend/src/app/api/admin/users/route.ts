@@ -159,7 +159,7 @@ export async function DELETE(req: NextRequest) {
     db.collection('users').deleteOne({ user_id: userId }),
     db.collection('user_sessions').deleteMany({ user_id: userId }),
     db.collection('passkeys').deleteMany({ userId }),
-    db.collection('passkey_challenges').deleteMany({ userId }),
+    db.collection('webauthn_challenges').deleteMany({ userId }),
   ]);
 
   await recordAudit(db, {
