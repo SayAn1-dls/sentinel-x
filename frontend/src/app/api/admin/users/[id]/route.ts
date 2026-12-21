@@ -171,7 +171,7 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
     db.collection('users').deleteOne({ user_id: id }),
     db.collection('user_sessions').deleteMany({ user_id: id }),
     db.collection('passkeys').deleteMany({ userId: id }),
-    db.collection('passkey_challenges').deleteMany({ userId: id }),
+    db.collection('webauthn_challenges').deleteMany({ userId: id }),
   ]);
 
   await recordAudit(db, {
