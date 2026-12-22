@@ -56,11 +56,13 @@ class Counter:
         if self.help_text:
             lines.append(f"# HELP {self.name} {self.help_text}")
         lines.append(f"# TYPE {self.name} counter")
-        if self._labels:
-            for label_set, value in self._labels.items():
-                lines.append(f"{self.name}{{{label_set}}} {value}")
-        else:
-            lines.append(f"{self.name} {self._value}")
+        for label_set, value in self._labels.items():
+            lines.append(f"{self.name}{{{label_set}}} {value}")
+        # The unlabeled value is its own time series, not a summary of the
+        # labeled ones, so it is exported even when labeled series exist.
+        # Printing it only when there were no labels dropped the bare series
+        # from the output as soon as anything was counted with a label.
+        lines.append(f"{self.name} {self._value}")
         return "\n".join(lines)
 
 
