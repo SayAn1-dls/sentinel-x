@@ -102,6 +102,57 @@ class TestDedup:
         assert p.ingest(_alert(ts=t - 10)) is None
 
 
+class TestDedupCachePruning:
+    """The dedup cache must not grow for the life of the process."""
+
+    def _pipeline(self, monkeypatch, clock):
+        monkeypatch.setattr(time, "time", lambda: clock[0])
+        return AlertPipeline(dedup_window_s=30, max_incident_gap_s=120)
+
+    def test_flush_drops_fingerprints_older_than_the_window(self, monkeypatch):
+        clock = [1000.0]
+        p = self._pipeline(monkeypatch, clock)
+        p.ingest(_alert(entity="1.1.1.1", ts=clock[0]))
+        p.ingest(_alert(entity="2.2.2.2", ts=clock[0]))
+        assert p.stats()["dedup_cache_size"] == 2
+
+        clock[0] += 10
+        p.flush_stale()  # still inside the dedup window
+        assert p.stats()["dedup_cache_size"] == 2
+
+        clock[0] += 60
+        p.flush_stale()
+        assert p.stats()["dedup_cache_size"] == 0
+
+    def test_pruning_keeps_a_fingerprint_that_can_still_suppress(self, monkeypatch):
+        clock = [1000.0]
+        p = self._pipeline(monkeypatch, clock)
+        p.ingest(_alert(entity="1.1.1.1", ts=clock[0]))
+
+        clock[0] += 5
+        p.flush_stale()
+        assert p.ingest(_alert(entity="1.1.1.1", ts=clock[0])) is None
+
+    def test_cache_stays_bounded_as_entities_come_and_go(self, monkeypatch):
+        clock = [1000.0]
+        p = self._pipeline(monkeypatch, clock)
+        for i in range(50):
+            clock[0] += 61  # every round is past the dedup window
+            p.ingest(_alert(entity=f"10.0.0.{i}", ts=clock[0]))
+            p.flush_stale()
+            assert p.stats()["dedup_cache_size"] <= 1
+
+    def test_pruning_does_not_close_live_incidents(self, monkeypatch):
+        clock = [1000.0]
+        p = self._pipeline(monkeypatch, clock)
+        incident = p.ingest(_alert(entity="1.1.1.1", ts=clock[0]))
+
+        clock[0] += 60
+        assert p.flush_stale() == []
+        assert p.open_incidents() == [incident]
+        assert p.stats()["dedup_cache_size"] == 0
+
+
 class TestIncidentCorrelation:
     def test_same_entity_groups_into_one_incident(self):
         p = AlertPipeline()
