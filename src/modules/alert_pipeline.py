@@ -195,7 +195,8 @@ class AlertPipeline:
         return incident
 
     def flush_stale(self) -> List[Incident]:
-        """Close incidents that have been quiet longer than max_incident_gap_s."""
+        """Close incidents that have been quiet longer than max_incident_gap_s
+        and drop dedup fingerprints that can no longer suppress anything."""
         now = time.time()
         closed = []
         for entity, incident in list(self._open_incidents.items()):
@@ -203,6 +204,14 @@ class AlertPipeline:
                 self._closed.append(incident)
                 del self._open_incidents[entity]
                 closed.append(incident)
+        # A fingerprint older than the dedup window cannot match a live alert
+        # (dedup compares alert.ts against it, and live alerts arrive at ~now),
+        # so keeping it would only grow the cache for the life of the process.
+        # Dropping it can only let a late out-of-order alert through, which
+        # errs towards alerting rather than suppressing.
+        cutoff = now - self.dedup_window_s
+        for fingerprint in [fp for fp, seen in self._dedup_cache.items() if seen < cutoff]:
+            del self._dedup_cache[fingerprint]
         return closed
 
     def open_incidents(self) -> List[Incident]:
