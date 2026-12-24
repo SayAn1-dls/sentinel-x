@@ -129,3 +129,35 @@ class TestRecurringSemantics:
         self.scheduler.tick()
         self.scheduler.tick()
         assert self.exec_count == 2
+
+    def test_recurring_max_runs_reports_completed(self):
+        # Once max_runs is used up the task can never run again, so it must not
+        # keep advertising itself as pending with a future next_run.
+        self.scheduler.schedule(
+            "rec", self._counting_task, interval_seconds=0, max_runs=2)
+        self.scheduler.tick()
+        self.scheduler.tick()
+        self.scheduler.tick()
+        status = {s["name"]: s for s in self.scheduler.get_status()}
+        assert self.exec_count == 2
+        assert status["rec"]["status"] == "completed"
+        assert status["rec"]["next_run"] is None
+
+    def test_recurring_without_max_runs_keeps_running(self):
+        self.scheduler.schedule("rec", self._counting_task, interval_seconds=0)
+        for _ in range(5):
+            self.scheduler.tick()
+        status = {s["name"]: s for s in self.scheduler.get_status()}
+        assert self.exec_count == 5
+        assert status["rec"]["status"] == "pending"
+        assert status["rec"]["next_run"] is not None
+
+    def test_failed_final_run_keeps_failed_status(self):
+        def boom():
+            raise RuntimeError("boom")
+
+        self.scheduler.schedule("rec", boom, interval_seconds=0, max_runs=1)
+        self.scheduler.tick()
+        status = {s["name"]: s for s in self.scheduler.get_status()}
+        assert status["rec"]["status"] == "failed"
+        assert status["rec"]["run_count"] == 1
