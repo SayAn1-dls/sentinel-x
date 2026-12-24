@@ -146,10 +146,15 @@ class TaskScheduler:
             task.run_count += 1
             task.last_run = datetime.utcnow()
 
-            if task.is_recurring:
+            exhausted = bool(task.max_runs) and task.run_count >= task.max_runs
+            if task.is_recurring and not exhausted:
                 task.next_run = datetime.utcnow() + timedelta(seconds=task.interval_seconds)
                 task.status = TaskStatus.PENDING
-            elif task.max_runs and task.run_count >= task.max_runs:
+            elif exhausted and task.status is not TaskStatus.FAILED:
+                # max_runs is a hard stop for recurring tasks too. Without this
+                # branch a recurring task that used up its runs kept status
+                # PENDING and a future next_run, so get_status() reported it as
+                # scheduled while is_due refused to run it ever again.
                 task.status = TaskStatus.COMPLETED
 
             results.append(result)
