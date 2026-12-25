@@ -41,15 +41,30 @@ export async function GET(req: NextRequest) {
   const role = searchParams.get('role') || '';
   const status = searchParams.get('status') || '';
 
-  const query: Record<string, unknown> = {};
+  // Collected as a list so two filters that each need their own $or cannot
+  // overwrite each other, and combined with $and at the end.
+  const filters: Record<string, unknown>[] = [];
   if (search) {
-    query.$or = [
-      { name: { $regex: escapeRegex(search), $options: 'i' } },
-      { email: { $regex: escapeRegex(search), $options: 'i' } },
-    ];
+    filters.push({
+      $or: [
+        { name: { $regex: escapeRegex(search), $options: 'i' } },
+        { email: { $regex: escapeRegex(search), $options: 'i' } },
+      ],
+    });
   }
-  if (role && role !== 'all') query.role = role.toUpperCase();
-  if (status && status !== 'all') query.status = status;
+  if (role && role !== 'all') filters.push({ role: role.toUpperCase() });
+  if (status && status !== 'all') {
+    // Accounts are created without a status field and the list below reports a
+    // missing status as "active", so the active filter has to match an absent
+    // or null status too. Matching the literal string alone hid every user who
+    // had never been suspended, which is almost all of them.
+    filters.push(
+      status === 'active'
+        ? { $or: [{ status: 'active' }, { status: null }] }
+        : { status },
+    );
+  }
+  const query: Record<string, unknown> = filters.length ? { $and: filters } : {};
 
   const [allUsers, passkeys] = await Promise.all([
     db.collection('users').find(query, { projection: { _id: 0 } }).sort({ created_at: -1 }).toArray(),
