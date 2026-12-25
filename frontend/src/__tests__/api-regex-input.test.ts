@@ -103,6 +103,10 @@ describe('POST /api/scan target matching', () => {
 });
 
 describe('GET /api/admin/users search filter', () => {
+  // The route collects its filters in a list and combines them with $and, so the
+  // search clause may sit inside $and rather than at the top level of the query.
+  const searchOr = (query: any) => ((query.$and ?? []).find((f: any) => f.$or) ?? query).$or;
+
   beforeEach(() => {
     getSessionUser.mockResolvedValue({ user_id: 'admin-1', email: 'admin@sentinel.x', name: 'A', role: 'ADMIN' });
   });
@@ -112,8 +116,8 @@ describe('GET /api/admin/users search filter', () => {
     (getDb as jest.Mock).mockResolvedValue(db);
     const res = await adminUsersGET({ url: 'http://localhost/api/admin/users?search=a.*b' } as any);
     expect(res.status).toBe(200);
-    expect(findQueries[0].$or[0].name).toEqual({ $regex: 'a\\.\\*b', $options: 'i' });
-    expect(findQueries[0].$or[1].email).toEqual({ $regex: 'a\\.\\*b', $options: 'i' });
+    expect(searchOr(findQueries[0])[0].name).toEqual({ $regex: 'a\\.\\*b', $options: 'i' });
+    expect(searchOr(findQueries[0])[1].email).toEqual({ $regex: 'a\\.\\*b', $options: 'i' });
   });
 
   it('does not fail on a search term containing an unbalanced parenthesis', async () => {
@@ -121,6 +125,6 @@ describe('GET /api/admin/users search filter', () => {
     (getDb as jest.Mock).mockResolvedValue(db);
     const res = await adminUsersGET({ url: 'http://localhost/api/admin/users?search=%28' } as any);
     expect(res.status).toBe(200);
-    expect(findQueries[0].$or[0].name.$regex).toBe('\\(');
+    expect(searchOr(findQueries[0])[0].name.$regex).toBe('\\(');
   });
 });
