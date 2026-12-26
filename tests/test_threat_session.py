@@ -234,6 +234,34 @@ class TestSessionRiskTracker:
         expected_raw = 0.25 * (math.log1p(2) / math.log1p(10))
         assert abs(score - expected_raw) < 0.005
 
+    def test_velocity_counts_a_burst_instead_of_capping_it(self):
+        # A fixed buffer of stored timestamps could never report more than its
+        # own size, so a 600-request burst used to look like 60 rpm.
+        t = SessionRiskTracker()
+        now = time.time()
+        score = 0.0
+        for _ in range(600):
+            score = t.update("s1", SessionEvent(EventType.REQUEST, ts=now))
+        assert t._sessions["s1"].requests_per_minute() >= 590
+        # 600 rpm against a 30 rpm baseline saturates the velocity factor at
+        # 1.0, which alone carries the full 0.25 weight.
+        assert score > 0.2
+
+    def test_velocity_storage_stays_bounded(self):
+        t = SessionRiskTracker()
+        start = 1000.0
+        for i in range(10_000):
+            t.update("s1", SessionEvent(EventType.REQUEST, ts=start + i * 0.5))
+        state = t._sessions["s1"]
+        assert len(state._req_buckets) <= state._MAX_BUCKET_AGE_S + 2
+
+    def test_requests_outside_the_window_do_not_count(self):
+        t = SessionRiskTracker()
+        old = time.time() - 300
+        for _ in range(200):
+            t.update("s1", SessionEvent(EventType.REQUEST, ts=old))
+        assert t._sessions["s1"].requests_per_minute() == 0
+
     def test_unknown_session_score_is_none(self):
         t = SessionRiskTracker()
         assert t.score("nope") is None
