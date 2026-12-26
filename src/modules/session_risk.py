@@ -70,9 +70,11 @@ class SessionState:
     origin_country: str = ""
     origin_ua: str = ""
 
-    # velocity tracking — timestamps of last N requests
-    _req_timestamps: List[float] = field(default_factory=list)
-    _MAX_TS_BUFFER: int = field(default=60, init=False, repr=False)
+    # velocity tracking — request counts per whole second, pruned to the
+    # window so a burst is counted exactly instead of being capped by a fixed
+    # number of stored timestamps (a 60-entry buffer reported at most 60 rpm).
+    _req_buckets: Dict[int, int] = field(default_factory=dict)
+    _MAX_BUCKET_AGE_S: int = field(default=120, init=False, repr=False)
 
     # geo/ua change flags
     geo_jumps: int = 0
@@ -88,14 +90,18 @@ class SessionState:
     _EWMA_ALPHA: float = field(default=0.3, init=False, repr=False)
 
     def record_request_ts(self, ts: float) -> None:
-        self._req_timestamps.append(ts)
-        if len(self._req_timestamps) > self._MAX_TS_BUFFER:
-            self._req_timestamps.pop(0)
+        bucket = int(ts)
+        self._req_buckets[bucket] = self._req_buckets.get(bucket, 0) + 1
+        cutoff = bucket - self._MAX_BUCKET_AGE_S
+        for stale in [b for b in self._req_buckets if b < cutoff]:
+            del self._req_buckets[stale]
 
     def requests_per_minute(self, window_s: float = 60.0) -> float:
         now = time.time()
-        recent = [t for t in self._req_timestamps if now - t <= window_s]
-        return len(recent) / (window_s / 60.0)
+        window_start = now - window_s
+        recent = sum(count for bucket, count in self._req_buckets.items()
+                     if bucket >= window_start)
+        return recent / (window_s / 60.0)
 
     def session_age_s(self) -> float:
         return time.time() - self.created_at
