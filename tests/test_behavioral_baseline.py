@@ -214,3 +214,48 @@ class TestPeakHoursEdgeCases:
         bb = BehavioralBaseline()
         bb._profiles["u1"] = BaselineProfile(user_id="u1")
         assert bb.peak_hours("u1") == []
+
+
+class TestDeviationBaseline:
+    """The event under test must not widen the baseline it is judged against."""
+
+    def _bb(self, **kwargs):
+        return BehavioralBaseline(min_samples=5)
+
+    def test_duration_outlier_is_not_diluted_by_its_own_sample(self):
+        bb = self._bb()
+        bb.train([
+            _ev("u1", BASE_TS + i * DAY, duration=d)
+            for i, d in enumerate([90.0, 95.0, 100.0, 105.0, 110.0])
+        ])
+        # Prior baseline: mean 100, stdev ~7.9, so 130s is about 3.8 sigma.
+        # Judged against a list that already held 130, the same event is only
+        # ~1.7 sigma and slipped under the 2.5 threshold.
+        report = bb.evaluate(_ev("u1", BASE_TS + 10 * HOUR + 40 * DAY, duration=130.0))
+        assert any(d.startswith("ABNORMAL_DURATION") for d in report.deviations)
+
+    def test_bytes_outlier_is_not_diluted_by_its_own_sample(self):
+        bb = self._bb()
+        bb.train([
+            _ev("u1", BASE_TS + i * DAY, bytes_=b)
+            for i, b in enumerate([900, 950, 1000, 1050, 1100])
+        ])
+        report = bb.evaluate(_ev("u1", BASE_TS + 10 * HOUR + 40 * DAY, bytes_=1500))
+        assert any(d.startswith("HIGH_DATA_VOLUME") for d in report.deviations)
+
+    def test_constant_baseline_still_flags_a_different_duration(self):
+        bb = self._bb()
+        bb.train([_ev("u1", BASE_TS + i * DAY, duration=60.0) for i in range(10)])
+        report = bb.evaluate(_ev("u1", BASE_TS + 10 * HOUR + 40 * DAY, duration=180.0))
+        assert any(d.startswith("ABNORMAL_DURATION") for d in report.deviations)
+
+    def test_constant_baseline_does_not_flag_the_same_duration(self):
+        bb = self._bb()
+        bb.train([_ev("u1", BASE_TS + i * DAY, duration=60.0) for i in range(10)])
+        report = bb.evaluate(_ev("u1", BASE_TS + 10 * HOUR + 40 * DAY, duration=60.0))
+        assert not any(d.startswith("ABNORMAL_DURATION") for d in report.deviations)
+
+    def test_deviation_sigma_keeps_the_sign_on_a_flat_baseline(self):
+        # One-sided checks (bytes) must not fire on a drop below baseline.
+        assert BehavioralBaseline._deviation_sigma(1.0, [100.0] * 5, 2.5) < 0
+        assert BehavioralBaseline._deviation_sigma(500.0, [100.0] * 5, 2.5) > 0
