@@ -160,17 +160,22 @@ class BehavioralBaseline:
             deviations.append(f"RARE_ACTION:{ev.action} ({action_pct:.1%})")
             scores.append(0.4)
 
-        # 4. Session duration Z-score
-        if ev.duration_seconds is not None and len(profile.durations) >= 5:
-            z = self._z_score(ev.duration_seconds, profile.durations)
+        # 4. Session duration Z-score, measured against the PRIOR samples only.
+        # The current event was already appended by _update_profile, so scoring
+        # it against the full list let the outlier widen its own baseline and
+        # hide itself (the same reason the country check uses prior counts).
+        prior_durations = profile.durations[:-1]
+        if ev.duration_seconds is not None and len(prior_durations) >= 5:
+            z = self._deviation_sigma(ev.duration_seconds, prior_durations, self.z_threshold)
             if z is not None and abs(z) > self.z_threshold:
                 direction = "long" if z > 0 else "short"
                 deviations.append(f"ABNORMAL_DURATION:{z:.1f}σ ({direction})")
                 scores.append(min(1.0, abs(z) / (self.z_threshold * 2)))
 
-        # 5. Bytes transferred Z-score
-        if ev.bytes_transferred is not None and len(profile.bytes_samples) >= 5:
-            z = self._z_score(ev.bytes_transferred, profile.bytes_samples)
+        # 5. Bytes transferred Z-score, also against the prior samples only.
+        prior_bytes = profile.bytes_samples[:-1]
+        if ev.bytes_transferred is not None and len(prior_bytes) >= 5:
+            z = self._deviation_sigma(ev.bytes_transferred, prior_bytes, self.z_threshold)
             if z is not None and z > self.z_threshold:
                 deviations.append(f"HIGH_DATA_VOLUME:{z:.1f}σ above baseline")
                 scores.append(min(1.0, z / (self.z_threshold * 2)))
@@ -218,6 +223,26 @@ class BehavioralBaseline:
         return statistics.mean(p.durations)
 
     # ── Internals ─────────────────────────────────────────────────────────────
+
+    @classmethod
+    def _deviation_sigma(cls, value: float, samples: List[float],
+                         z_threshold: float) -> Optional[float]:
+        """How far value sits from the samples, in sigma.
+
+        Same scale as _z_score for a baseline that has spread. A baseline with
+        no spread cannot call a different value normal, so there the relative
+        change is reported instead, counting a doubling as one threshold's
+        worth of deviation. The sign is kept so one-sided checks stay one-sided.
+        """
+        z = cls._z_score(value, samples)
+        if z is None:
+            return None
+        if z != 0.0:
+            return z
+        mu = statistics.mean(samples)
+        if value == mu:
+            return 0.0
+        return ((value - mu) / max(abs(mu), 1e-9)) * z_threshold
 
     @staticmethod
     def _z_score(value: float, samples: List[float]) -> Optional[float]:
