@@ -9,6 +9,9 @@ import re
 from typing import Any, Optional, List, Dict
 
 
+_OCTET_RE = re.compile(r"^(?:0|[1-9][0-9]{0,2})$")
+
+
 class ValidationError(Exception):
     """Raised when input validation fails."""
 
@@ -47,12 +50,13 @@ def validate_ip_address(ip: str) -> bool:
     if len(parts) != 4:
         raise ValidationError("ip_address", "Must have 4 octets", ip)
     for part in parts:
-        try:
-            num = int(part)
-            if num < 0 or num > 255:
-                raise ValidationError("ip_address", f"Octet {part} out of range", ip)
-        except ValueError:
+        # int() also accepts " 1", "+1", "1_0" and "010", so an octet has to be
+        # checked as digits before it is converted: otherwise a string that no
+        # resolver would read as that address passes as a valid IP literal.
+        if not _OCTET_RE.match(part):
             raise ValidationError("ip_address", f"Non-numeric octet: {part}", ip)
+        if int(part) > 255:
+            raise ValidationError("ip_address", f"Octet {part} out of range", ip)
     return True
 
 
