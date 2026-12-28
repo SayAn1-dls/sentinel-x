@@ -77,6 +77,29 @@ class TestIPValidation:
         with pytest.raises(ValidationError):
             validate_ip_address("192.168.abc.1")
 
+    def test_rejects_octet_with_an_underscore(self):
+        # int("1_0") is 10, so this used to pass as 192.168.10.1.
+        with pytest.raises(ValidationError):
+            validate_ip_address("192.168.1_0.1")
+
+    def test_rejects_octet_with_surrounding_space(self):
+        # int(" 1") is 1, so this used to pass as 192.168.1.1.
+        with pytest.raises(ValidationError):
+            validate_ip_address("192.168. 1.1")
+
+    def test_rejects_octet_with_a_sign(self):
+        with pytest.raises(ValidationError):
+            validate_ip_address("192.168.+1.1")
+
+    def test_rejects_octet_with_leading_zeros(self):
+        # 010 is 10 to Python but octal to some resolvers, so the string does
+        # not name one address.
+        with pytest.raises(ValidationError):
+            validate_ip_address("192.168.010.1")
+
+    def test_accepts_a_single_zero_octet(self):
+        assert validate_ip_address("192.168.0.1") is True
+
 
 class TestSanitizeString:
     """Test suite for string sanitization."""
