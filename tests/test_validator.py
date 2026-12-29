@@ -175,6 +175,42 @@ class TestSensorPayloadValidation:
         with pytest.raises(ValidationError):
             validate_sensor_payload(payload)
 
+    def test_boolean_reading_value_is_not_numeric(self):
+        # True is an int subclass, so it used to pass as the reading value 1.
+        payload = {
+            "sensor_id": "550e8400-e29b-41d4-a716-446655440000",
+            "timestamp": "2026-08-28T10:30:00Z",
+            "readings": [{"type": "motion", "value": True}],
+        }
+        with pytest.raises(ValidationError):
+            validate_sensor_payload(payload)
+
+    def test_nan_reading_value_rejected(self):
+        payload = {
+            "sensor_id": "550e8400-e29b-41d4-a716-446655440000",
+            "timestamp": "2026-08-28T10:30:00Z",
+            "readings": [{"type": "temperature", "value": float("nan")}],
+        }
+        with pytest.raises(ValidationError):
+            validate_sensor_payload(payload)
+
+    def test_infinite_reading_value_rejected(self):
+        payload = {
+            "sensor_id": "550e8400-e29b-41d4-a716-446655440000",
+            "timestamp": "2026-08-28T10:30:00Z",
+            "readings": [{"type": "pressure", "value": float("inf")}],
+        }
+        with pytest.raises(ValidationError):
+            validate_sensor_payload(payload)
+
+    def test_zero_and_negative_reading_values_still_valid(self):
+        payload = {
+            "sensor_id": "550e8400-e29b-41d4-a716-446655440000",
+            "timestamp": "2026-08-28T10:30:00Z",
+            "readings": [{"type": "temperature", "value": -12}, {"type": "humidity", "value": 0}],
+        }
+        assert validate_sensor_payload(payload) is True
+
 
 class TestAlertConfigValidation:
     """Test suite for alert configuration validation."""
