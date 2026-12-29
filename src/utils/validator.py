@@ -5,6 +5,7 @@ Provides comprehensive input validation for API requests,
 configuration values, and sensor data payloads.
 """
 
+import math
 import re
 from typing import Any, Optional, List, Dict
 
@@ -114,9 +115,17 @@ def validate_sensor_payload(payload: Dict[str, Any]) -> bool:
             raise ValidationError(
                 f"readings[{i}]", "Each reading must have 'type' and 'value'"
             )
-        if not isinstance(reading["value"], (int, float)):
+        # bool is a subclass of int, so True would otherwise pass as the
+        # reading value 1, and NaN or Infinity compare false against every
+        # plausibility range downstream instead of being rejected here.
+        value = reading["value"]
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
             raise ValidationError(
-                f"readings[{i}].value", "Value must be numeric", reading["value"]
+                f"readings[{i}].value", "Value must be numeric", value
+            )
+        if not math.isfinite(value):
+            raise ValidationError(
+                f"readings[{i}].value", "Value must be a finite number", value
             )
 
     return True
