@@ -128,6 +128,26 @@ class TestSanitizeString:
         assert "\n" in result
         assert "\t" in result
 
+    def test_removes_c1_control_characters(self):
+        # The old pattern stopped at DEL, so the C1 block survived.
+        result = sanitize_string("hello\x85\x9bworld")
+        assert result == "helloworld"
+
+    def test_removes_zero_width_characters(self):
+        result = sanitize_string("pay\u200bpal")
+        assert result == "paypal"
+
+    def test_removes_bidi_overrides(self):
+        # A right-to-left override makes the rest of the line read backwards.
+        result = sanitize_string("invoice\u202e\u2066.pdf")
+        assert result == "invoice.pdf"
+
+    def test_removes_byte_order_mark(self):
+        assert sanitize_string("\ufeffname") == "name"
+
+    def test_keeps_ordinary_non_ascii_text(self):
+        assert sanitize_string("café ₹ 42 — ok") == "café ₹ 42 — ok"
+
 
 class TestSensorPayloadValidation:
     """Test suite for sensor payload validation."""
