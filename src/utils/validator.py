@@ -73,8 +73,15 @@ def sanitize_string(value: str, max_length: int = 1000) -> str:
     """
     if len(value) > max_length:
         value = value[:max_length]
-    # Remove null bytes and control characters
-    value = re.sub(r'[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]', '', value)
+    # Remove null bytes and control characters, C1 controls included: the
+    # pattern used to stop at DEL, so \x85 and its neighbours survived into
+    # logs. Also drop the invisible characters that exist only to spoof text
+    # (zero-width joiners, bidi overrides, BOM), which render as nothing or
+    # reorder what the reader sees. Tabs and newlines are kept on purpose.
+    value = re.sub(
+        r'[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f'
+        r'\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]',
+        '', value)
     return value.strip()
 
 
