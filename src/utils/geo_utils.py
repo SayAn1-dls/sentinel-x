@@ -136,6 +136,34 @@ def dominant_country(locations: list[GeoLocation]) -> Optional[str]:
     return max(groups, key=lambda c: len(groups[c]))
 
 
+def centroid(locations: list[GeoLocation]) -> Tuple[float, float]:
+    """
+    Average position of a set of locations as (latitude, longitude).
+
+    Averaged as unit vectors rather than as degrees: longitudes either side of
+    the antimeridian (179.9 and -179.9) are neighbours, but their arithmetic
+    mean is 0, which would put the "centre" of a Pacific cluster in the
+    Atlantic and turn every real member into an outlier. Returns (0.0, 0.0) for
+    an empty set, or for a set whose vectors cancel out exactly.
+    """
+    if not locations:
+        return 0.0, 0.0
+    x = y = z = 0.0
+    for loc in locations:
+        lat = math.radians(loc.latitude)
+        lon = math.radians(loc.longitude)
+        x += math.cos(lat) * math.cos(lon)
+        y += math.cos(lat) * math.sin(lon)
+        z += math.sin(lat)
+    n = len(locations)
+    x, y, z = x / n, y / n, z / n
+    if x == 0.0 and y == 0.0 and z == 0.0:
+        return 0.0, 0.0
+    lat = math.degrees(math.atan2(z, math.hypot(x, y)))
+    lon = math.degrees(math.atan2(y, x))
+    return lat, lon
+
+
 def outlier_locations(locations: list[GeoLocation],
                       radius_km: float = 500.0) -> list[GeoLocation]:
     """
@@ -144,8 +172,7 @@ def outlier_locations(locations: list[GeoLocation],
     """
     if not locations:
         return []
-    avg_lat = sum(l.latitude for l in locations) / len(locations)
-    avg_lon = sum(l.longitude for l in locations) / len(locations)
+    avg_lat, avg_lon = centroid(locations)
     return [
         loc for loc in locations
         if haversine_km(loc.latitude, loc.longitude, avg_lat, avg_lon) > radius_km
