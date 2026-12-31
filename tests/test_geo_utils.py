@@ -15,6 +15,7 @@ from src.utils.geo_utils import (
     cluster_by_country,
     dominant_country,
     outlier_locations,
+    centroid,
     HIGH_RISK_COUNTRIES,
     TOR_ASN_PREFIXES,
 )
@@ -140,3 +141,26 @@ class TestClustering:
 
     def test_outlier_locations_empty(self):
         assert outlier_locations([]) == []
+
+    def test_cluster_across_the_antimeridian_has_no_outliers(self):
+        # Three points a few km apart around 180 degrees. Averaging the
+        # longitudes as degrees puts the centre near 60 degrees east, which
+        # made every member of the cluster look 12,000 km away.
+        fiji = [
+            GeoLocation("3.3.3.1", "FJ", "Fiji", "Suva", -17.70, 179.90),
+            GeoLocation("3.3.3.2", "FJ", "Fiji", "Nadi", -17.80, -179.90),
+            GeoLocation("3.3.3.3", "FJ", "Fiji", "Labasa", -17.60, 179.95),
+        ]
+        assert outlier_locations(fiji, radius_km=500.0) == []
+
+    def test_centroid_of_a_split_cluster_sits_near_the_cluster(self):
+        fiji = [
+            GeoLocation("3.3.3.1", "FJ", "Fiji", "Suva", -17.70, 179.90),
+            GeoLocation("3.3.3.2", "FJ", "Fiji", "Nadi", -17.80, -179.90),
+        ]
+        lat, lon = centroid(fiji)
+        assert lat == pytest.approx(-17.75, abs=0.2)
+        assert abs(abs(lon) - 180.0) < 0.2
+
+    def test_centroid_of_nothing_is_origin(self):
+        assert centroid([]) == (0.0, 0.0)
