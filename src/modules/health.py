@@ -107,13 +107,18 @@ class HealthMonitor:
                     message=str(e),
                 ))
 
-        overall = ComponentStatus.HEALTHY
-        for check in results:
-            if check.status == ComponentStatus.UNHEALTHY:
-                overall = ComponentStatus.UNHEALTHY
-                break
-            elif check.status == ComponentStatus.DEGRADED:
-                overall = ComponentStatus.DEGRADED
+        # An UNKNOWN component used to leave the system reporting HEALTHY, so a
+        # monitor that could not tell you about a component claimed everything
+        # was fine. Treat it like DEGRADED: no evidence of failure, but no
+        # evidence of health either. Collected as a set so the answer does not
+        # depend on the order the checks happen to be registered in.
+        statuses = {check.status for check in results}
+        if ComponentStatus.UNHEALTHY in statuses:
+            overall = ComponentStatus.UNHEALTHY
+        elif ComponentStatus.DEGRADED in statuses or ComponentStatus.UNKNOWN in statuses:
+            overall = ComponentStatus.DEGRADED
+        else:
+            overall = ComponentStatus.HEALTHY
 
         health = SystemHealth(
             overall_status=overall,
