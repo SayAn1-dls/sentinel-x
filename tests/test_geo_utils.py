@@ -18,6 +18,7 @@ from src.utils.geo_utils import (
     centroid,
     HIGH_RISK_COUNTRIES,
     TOR_ASN_PREFIXES,
+    MALICIOUS_ASN_PREFIXES,
 )
 
 
@@ -93,6 +94,29 @@ class TestGeoRiskScore:
     def test_country_mismatch_vs_baseline(self):
         assert geo_risk_score(NYC, baseline_country="IN") == pytest.approx(0.20)
         assert geo_risk_score(DELHI, baseline_country="IN") == 0.0
+
+    def test_tor_asn_prefix_is_scored_once(self):
+        # A Tor exit node is worth +0.45. It used to collect the +0.15
+        # malicious-ASN factor as well, because both factors read the same list.
+        loc = GeoLocation("9.9.9.9", "IN", "India", "Delhi", 28.6, 77.2,
+                          asn=next(iter(TOR_ASN_PREFIXES)))
+        assert geo_risk_score(loc) == pytest.approx(0.45)
+        assert classify_geo_risk(geo_risk_score(loc)) == "MEDIUM"
+
+    def test_tor_flag_and_prefix_are_not_double_counted(self):
+        loc = GeoLocation("9.9.9.9", "IN", "India", "Delhi", 28.6, 77.2,
+                          asn=next(iter(TOR_ASN_PREFIXES)), is_tor=True)
+        assert geo_risk_score(loc) == pytest.approx(0.45)
+
+    def test_malicious_asn_prefix_scores_its_own_factor(self, monkeypatch):
+        monkeypatch.setattr("src.utils.geo_utils.MALICIOUS_ASN_PREFIXES",
+                            frozenset({"AS64500"}))
+        loc = GeoLocation("9.9.9.9", "IN", "India", "Delhi", 28.6, 77.2,
+                          asn="AS64500")
+        assert geo_risk_score(loc) == pytest.approx(0.15)
+
+    def test_tor_and_malicious_prefix_lists_stay_disjoint(self):
+        assert not (TOR_ASN_PREFIXES & MALICIOUS_ASN_PREFIXES)
 
     def test_score_capped_at_one(self):
         loc = GeoLocation(
