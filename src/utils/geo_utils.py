@@ -17,6 +17,12 @@ HIGH_RISK_COUNTRIES = frozenset({
 # Known Tor exit node ASN prefixes (illustrative — extend with live feed)
 TOR_ASN_PREFIXES = frozenset({"AS60729", "AS44925", "AS208323"})
 
+# Known malicious ASN prefixes that are NOT Tor exit nodes (illustrative —
+# extend with live feed). Kept separate from TOR_ASN_PREFIXES because
+# geo_risk_score scores the two factors independently: one list shared by both
+# factors counted a plain Tor exit node twice.
+MALICIOUS_ASN_PREFIXES = frozenset()
+
 EARTH_RADIUS_KM = 6371.0
 
 
@@ -87,7 +93,7 @@ def geo_risk_score(loc: GeoLocation,
       +0.25  Proxy detected
       +0.45  Tor exit node
       +0.20  Country mismatch vs baseline
-      +0.15  Known malicious ASN prefix
+      +0.15  Known malicious (non-Tor) ASN prefix
     """
     score = 0.0
     if loc.country_code in HIGH_RISK_COUNTRIES:
@@ -100,7 +106,10 @@ def geo_risk_score(loc: GeoLocation,
         score += 0.45
     if baseline_country and loc.country_code != baseline_country:
         score += 0.20
-    if any(loc.asn.startswith(p) for p in TOR_ASN_PREFIXES):
+    # Malicious-ASN is its own factor. Scoring it from TOR_ASN_PREFIXES counted
+    # a bare Tor exit node twice (+0.45 here and +0.15 below), which pushed it
+    # from MEDIUM into HIGH on the double count alone. The two lists are disjoint.
+    if any(loc.asn.startswith(p) for p in MALICIOUS_ASN_PREFIXES):
         score += 0.15
     return round(min(score, 1.0), 4)
 
